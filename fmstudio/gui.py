@@ -868,6 +868,7 @@ class Studio(tk.Tk):
         for title, options in (
                 ('Projeto', [('Novo projeto', self.new_project, 'Ctrl+N'),
                              ('Abrir projeto', self.open_project, 'Ctrl+O'),
+                             ('Duplicar projeto…', self.duplicate_project, None),
                              ('Salvar projeto', self.save_project, 'Ctrl+S'),
                              None,
                              ('Traduzir descrições…', lambda: self.open_translation(), 'Ctrl+T'),
@@ -1262,6 +1263,8 @@ class Studio(tk.Tk):
         for text, command, style, tip in (
                 ('＋ Novo projeto', self.new_project, 'TButton', 'Ctrl+N'),
                 ('Abrir projeto…', self.open_project, 'TButton', 'Ctrl+O'),
+                ('Duplicar projeto…', self.duplicate_project, 'TButton',
+                 'Cria uma cópia do projeto aberto (cartas, efeitos, decks, artes e configurações) com outro nome'),
                 ('Importar BIN/CUE', self.import_bin, 'TButton', 'Lê cartas, textos e tabelas de uma cópia do jogo'),
                 ('Gerar BIN/CUE', self.build_disc, 'Accent.TButton', 'Ctrl+B')):
             button = ttk.Button(quick, text=text, style=style, command=command)
@@ -1989,6 +1992,40 @@ class Studio(tk.Tk):
         self._remember_project()
         self._refresh_all()
         self._update_status('Projeto criado. Importe analysis\\tabelas ou selecione a imagem .BIN/.CUE.')
+
+    def duplicate_project(self):
+        if self._extract_running:
+            messagebox.showinfo("Extração em andamento","Conclua a extração antes de editar, importar ou trocar de projeto.",parent=self)
+            return False
+        if not self._ensure_project():
+            return
+        self._stage_current()
+        if self.drafts and self.drafts.is_dirty:
+            messagebox.showinfo('Salve primeiro','Salve o projeto antes de duplicar (Ctrl+S).',parent=self)
+            return
+        current=self.project.metadata.get('nome','Projeto')
+        name=simpledialog.askstring('Duplicar projeto','Nome da cópia:',initialvalue=f'{current} (cópia)'[:100],parent=self)
+        if not name or not name.strip():
+            return
+        parent=filedialog.askdirectory(title='Onde criar a cópia?',initialdir=str(self.project.folder.parent))
+        if not parent:
+            return
+        safe=re.sub(r'[^A-Za-z0-9_-]+','_',name.strip())[:65] or 'Copia_MOD'
+        folder=Path(parent)/safe
+        self.configure(cursor='watch'); self.update_idletasks()
+        try:
+            copy=self.project.duplicate(folder,name)
+        except (OSError,ModError,ValueError) as exc:
+            messagebox.showerror('Falha ao duplicar projeto',str(exc),parent=self)
+            return
+        finally:
+            self.configure(cursor='')
+        self.project=copy
+        self.drafts=DraftSession(self.project)
+        self.selected_id=None
+        self._remember_project()
+        self._refresh_all()
+        self._update_status(f'Cópia criada e aberta: {name.strip()} — {folder}')
 
     def open_project(self, folder=None):
         if self._extract_running:

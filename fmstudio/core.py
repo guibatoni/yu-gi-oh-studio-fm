@@ -465,6 +465,51 @@ class Project:
         obj.save()
         return obj
 
+    DUPLICATE_SKIP = ('exportacao', 'backups', '__pycache__')
+
+    def duplicate(self, folder: Path, name: str) -> 'Project':
+        """Copia o projeto (base, artes, menu, traduções...) para outra pasta com outro nome.
+
+        Não copia exportações nem backups. Caminhos gravados no projeto que apontam para
+        dentro da pasta antiga passam a apontar para a nova; o BIN base continua o mesmo.
+        """
+        name = name.strip()
+        if not name:
+            raise ModError('Nome do projeto obrigatório')
+        source = self.folder.resolve()
+        target = Path(folder).resolve()
+        if target == source or source in target.parents:
+            raise ModError('Escolha uma pasta fora do projeto atual.')
+        if target.exists() and any(target.iterdir()):
+            raise ModError(f'A pasta {target} já existe e não está vazia.')
+        self.save()
+        shutil.copytree(source, target, dirs_exist_ok=True,
+                        ignore=lambda _dir, names: [n for n in names if n in self.DUPLICATE_SKIP])
+        data = json.loads((target / 'projeto.json').read_text(encoding='utf-8'))
+
+        prefixes = {str(source), str(self.folder)}
+        prefixes |= {p.replace('\\', '/') for p in prefixes} | {p.replace('/', '\\') for p in prefixes}
+
+        def moved(value):
+            if isinstance(value, dict):
+                return {k: moved(v) for k, v in value.items()}
+            if isinstance(value, list):
+                return [moved(v) for v in value]
+            if isinstance(value, str):
+                for prefix in sorted(prefixes, key=len, reverse=True):
+                    if value.lower().startswith(prefix.lower()) and (
+                            len(value) == len(prefix) or value[len(prefix)] in '\\/'):
+                        rest = value[len(prefix):].lstrip('\\/')
+                        return str(target / Path(rest.replace('\\', '/'))) if rest else str(target)
+            return value
+
+        data = moved(data)
+        data['nome'] = name[:100]
+        data['created'] = data['updated'] = _timestamp()
+        data['copiado_de'] = {'nome': self.metadata.get('nome', ''), 'pasta': str(source)}
+        _write_json_atomic(target / 'projeto.json', data)
+        return Project.open(target)
+
     @classmethod
     def open(cls, folder: Path):
         folder = Path(folder)

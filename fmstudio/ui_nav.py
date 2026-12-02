@@ -82,6 +82,7 @@ ACTIONS: tuple[Action, ...] = (
     Action('Salvar projeto', 'save_project', 'Ctrl+S', ('salvar', 'gravar')),
     Action('Abrir projeto', 'open_project', 'Ctrl+O', ('abrir',)),
     Action('Novo projeto', 'new_project', 'Ctrl+N', ('criar', 'novo')),
+    Action('Duplicar projeto', 'duplicate_project', '', ('copiar', 'duplicar', 'clonar')),
     Action('Importar BIN/CUE', 'import_bin', '', ('importar', 'iso', 'disco')),
     Action('Importar CSVs', 'import_csv', '', ('importar', 'tabela')),
     Action('Extrair máximo do disco', 'extract_max', '', ('extrair',)),
